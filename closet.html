@@ -1,0 +1,56 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Closet</title><link rel="manifest" href="./manifest.json"><link rel="apple-touch-icon" href="closet-192.png"><meta name="theme-color" content="#ffe4ef">
+<style>
+:root{--bg:#ffe4ef;--card:#fff;--ink:#4a1634;--hot:#c4286f;--rail:#d99ab8;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#24101b;--card:#3a1a2c;--ink:#ffe6f1;--hot:#ff86bd;--rail:#77445e;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:720px;margin:auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px)}
+h1{font:italic 42px Georgia,serif;margin:0 0 12px}h2{font:24px Georgia,serif;margin:28px 0 8px}
+button,select,.add,input[type=text]{font:inherit;border:1px solid var(--rail);border-radius:99px;padding:9px 14px;background:var(--card);color:var(--ink)}
+button.on,.main{background:var(--hot);border-color:var(--hot);color:var(--bg);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:18px 10px;border-top:4px solid var(--rail);padding-top:14px;margin-top:14px}
+.item{background:var(--card);border-radius:60px 60px 14px 14px;padding:8px;text-align:center}
+.item img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:54px 54px 8px 8px;display:block}
+.item.sel{outline:3px solid var(--hot)}.item button{padding:3px 10px;margin:6px 2px 0;font-size:14px}
+.look{background:var(--card);border-radius:14px;padding:10px;margin:8px 0}.look img{width:72px;height:96px;object-fit:cover;border-radius:8px}
+input[type=file]{display:none}
+</style></head><body><main>
+<h1>My Closet</h1>
+<div class="row"><select id="cat" aria-label="Type of clothing"></select><label class="add main" tabindex="0">Add photos<input type="file" id="pic" accept="image/*" multiple></label></div>
+<h2>Clothes</h2><div class="row" id="tabs"></div><div id="grid"></div><p id="empty"></p>
+<h2>Outfits</h2><p>Tap clothes above, name the outfit, then save.</p>
+<div class="row"><input type="text" id="name" placeholder="Monday class fit" aria-label="Outfit name"><button class="main" id="save">Save outfit</button></div><div id="looks"></div>
+<h2>Backup</h2><div class="row"><button id="bk">Save backup</button><label class="add" tabindex="0">Restore backup<input type="file" id="rs" accept=".json"></label></div>
+</main><script>
+const $=id=>document.getElementById(id),CATS=['Tops','Bottoms','Dresses','Shoes','Bags','Accessories'];
+let db,data={items:[],looks:[]},filter='All',sel=new Set();
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+const open=new Promise((ok,no)=>{const r=indexedDB.open('hope-closet',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+function save(){const t=db.transaction('s','readwrite');t.objectStore('s').put(data,'data');t.onabort=()=>alert('Could not save. Your phone may be low on space.')}
+CATS.forEach(c=>$('cat').append(el('option',c)));
+function draw(){
+  $('tabs').textContent='';['All',...CATS].forEach(c=>{const b=el('button',c,c===filter?'on':'');b.onclick=()=>{filter=c;draw()};$('tabs').append(b)});
+  $('grid').textContent='';const list=data.items.filter(i=>filter==='All'||i.cat===filter);
+  $('empty').textContent=list.length?'':'Nothing here yet. Choose a type, then add photos.';
+  list.forEach(i=>{const d=el('div','','item'+(sel.has(i.id)?' sel':'')),m=el('img'),p=el('button',sel.has(i.id)?'Picked':'Pick'),x=el('button','Remove');
+    m.src=i.img;m.alt=i.cat;const pick=()=>{sel.has(i.id)?sel.delete(i.id):sel.add(i.id);draw()};m.onclick=p.onclick=pick;
+    x.onclick=()=>{if(x.textContent==='Remove'){x.textContent='Sure?';return}data.items=data.items.filter(a=>a!==i);sel.delete(i.id);save();draw()};
+    d.append(m,p,x);$('grid').append(d)});
+  $('looks').textContent='';data.looks.forEach(l=>{const d=el('div','','look'),r=el('div','','row'),x=el('button','Remove outfit');
+    l.ids.forEach(id=>{const i=data.items.find(a=>a.id===id);if(i){const m=el('img');m.src=i.img;m.alt=i.cat;r.append(m)}});
+    x.onclick=()=>{if(x.textContent!=='Sure?'){x.textContent='Sure?';return}data.looks=data.looks.filter(a=>a!==l);save();draw()};
+    d.append(el('strong',l.name),r,x);$('looks').append(d)});
+}
+$('pic').onchange=async e=>{for(const f of e.target.files){try{const b=await createImageBitmap(f),k=Math.min(1,600/b.width),c=el('canvas');c.width=b.width*k;c.height=b.height*k;c.getContext('2d').drawImage(b,0,0,c.width,c.height);
+  data.items.unshift({id:Date.now()+Math.random(),cat:$('cat').value,img:c.toDataURL('image/jpeg',.75)})}catch{alert('One photo could not be opened.')}}
+  e.target.value='';filter='All';save();draw()};
+$('save').onclick=()=>{if(!sel.size){alert('Pick some clothes first.');return}data.looks.unshift({name:$('name').value.trim()||'My outfit',ids:[...sel]});sel.clear();$('name').value='';save();draw()};
+$('bk').onclick=()=>{const a=el('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='closet-backup.json';a.click()};
+$('rs').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.items)||!Array.isArray(x.looks))throw 0;if(confirm('Replace your closet with this backup?')){data=x;sel.clear();save();draw()}}catch{alert('Choose a closet backup file.')}e.target.value=''};
+document.querySelectorAll('.add').forEach(l=>l.onkeydown=e=>{if(e.key==='Enter')l.querySelector('input').click()});
+open.then(d=>{db=d;const r=db.transaction('s').objectStore('s').get('data');r.onsuccess=()=>{data=r.result||data;draw()}}).catch(()=>alert('This browser cannot save your closet. Try Chrome, not private mode.'));
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js');
+</script></body></html>
